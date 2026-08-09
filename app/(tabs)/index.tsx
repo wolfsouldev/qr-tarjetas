@@ -1,98 +1,22 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { ActivityIndicator, Avatar, FAB, IconButton, Searchbar, Text, useTheme } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCards } from '@/src/context/cards-context';
+import { maskCardNumber } from '@/src/lib/transfermovil';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
-
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
-
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+export default function CardsScreen() {
+  const theme = useTheme(); const { cards, loading, error } = useCards(); const [query, setQuery] = useState('');
+  const filtered = useMemo(() => cards.filter((card) => `${card.alias} ${card.cardNumber.slice(-4)}`.toLowerCase().includes(query.toLowerCase().trim())), [cards, query]);
+  const generateQuickly = (cardId: string) => router.push({ pathname: '/(tabs)/generate', params: { cardId, quick: '1', quickId: String(Date.now()) } });
+  return <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.background }]} edges={['top']}>
+    <View style={styles.header}><View><Text variant="headlineMedium" style={styles.title}>Mis tarjetas</Text><Text style={{ color: theme.colors.onSurfaceVariant }}>Toca una tarjeta para crear su QR</Text></View><View style={[styles.headerIcon, { backgroundColor: theme.colors.primaryContainer }]}><MaterialCommunityIcons name="wallet-outline" size={28} color={theme.colors.primary} /></View></View>
+    <Searchbar placeholder="Buscar por alias o últimos dígitos" value={query} onChangeText={setQuery} style={styles.search} />
+    {loading ? <ActivityIndicator style={styles.center} /> : error ? <Text style={[styles.center, { color: theme.colors.error }]}>{error}</Text> : <FlatList data={filtered} keyExtractor={(item) => item.id} contentContainerStyle={filtered.length ? styles.list : styles.emptyList} renderItem={({ item, index }) => <Animated.View entering={FadeInDown.delay(index * 65).springify()} style={[styles.card, { backgroundColor: theme.colors.surface }]}><Pressable onPress={() => generateQuickly(item.id)} style={({ pressed }) => [styles.quickArea, pressed && { opacity: 0.72 }]}>{item.imageUri ? <Avatar.Image size={54} source={{ uri: item.imageUri }} /> : <Avatar.Icon size={54} icon="credit-card-outline" style={{ backgroundColor: theme.colors.secondaryContainer }} color={theme.colors.secondary} />}<View style={styles.cardBody}><Text variant="titleMedium" style={styles.cardTitle}>{item.alias}</Text><Text style={{ color: theme.colors.onSurfaceVariant }}>{maskCardNumber(item.cardNumber)}</Text><Text variant="labelMedium" style={{ color: theme.colors.primary }}><MaterialCommunityIcons name="qrcode" size={13} /> Generar QR rápido</Text></View></Pressable><IconButton icon="dots-vertical" accessibilityLabel={`Administrar ${item.alias}`} onPress={() => router.push({ pathname: '/card/[id]', params: { id: item.id } })} /></Animated.View>} ListEmptyComponent={<View style={styles.empty}><View style={[styles.emptyIcon, { backgroundColor: theme.colors.surfaceVariant }]}><MaterialCommunityIcons name="credit-card-plus-outline" size={56} color={theme.colors.primary} /></View><Text variant="titleLarge" style={styles.cardTitle}>{query ? 'No hay coincidencias' : 'Añade tu primera tarjeta'}</Text><Text style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>{query ? 'Prueba con otro alias o los últimos cuatro dígitos.' : 'Guarda una tarjeta, añade teléfonos y crea un QR listo para Transfermóvil.'}</Text></View>} />}
+    <FAB icon="plus" label="Nueva tarjeta" onPress={() => router.push('/card-form')} style={styles.fab} />
+  </SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
+const styles = StyleSheet.create({ safe: { flex: 1 }, header: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, title: { fontWeight: '900', letterSpacing: -0.7 }, headerIcon: { width: 52, height: 52, borderRadius: 18, justifyContent: 'center', alignItems: 'center' }, search: { marginHorizontal: 16, marginBottom: 12 }, list: { padding: 16, paddingBottom: 110, gap: 12 }, card: { minHeight: 94, borderRadius: 24, padding: 12, flexDirection: 'row', alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 2 }, quickArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 4 }, cardBody: { flex: 1, gap: 3 }, cardTitle: { fontWeight: '800' }, center: { marginTop: 80, textAlign: 'center' }, emptyList: { flexGrow: 1, justifyContent: 'center', padding: 28, paddingBottom: 120 }, empty: { alignItems: 'center', gap: 12 }, emptyIcon: { width: 112, height: 112, borderRadius: 40, alignItems: 'center', justifyContent: 'center' }, emptyText: { textAlign: 'center', lineHeight: 22 }, fab: { position: 'absolute', right: 18, bottom: 20 } });

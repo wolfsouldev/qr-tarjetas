@@ -1,0 +1,28 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Appbar, Button, HelperText, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCards } from '@/src/context/cards-context';
+import { deleteManagedImage, pickAndPersistImage } from '@/src/lib/images';
+import { QR_PRESETS } from '@/src/lib/qr-styles';
+import { isValidAlias, isValidCardNumber, onlyDigits } from '@/src/lib/transfermovil';
+import { QrStyleId } from '@/src/types';
+
+export default function CardFormScreen() {
+  const theme = useTheme(); const { id } = useLocalSearchParams<{ id?: string }>(); const { cards, addCard, editCard } = useCards(); const existing = cards.find((item) => item.id === id);
+  const [alias, setAlias] = useState(existing?.alias ?? ''); const [cardNumber, setCardNumber] = useState(existing?.cardNumber ?? ''); const [notes, setNotes] = useState(existing?.notes ?? ''); const [imageUri, setImageUri] = useState<string | null>(existing?.imageUri ?? null); const [style, setStyle] = useState<QrStyleId>(existing?.qrStyle ?? 'azul'); const [saving, setSaving] = useState(false); const [submitted, setSubmitted] = useState(false); const [error, setError] = useState(''); const pending = useRef<string | null>(null);
+  const pickImage = async () => { const uri = await pickAndPersistImage(); if (!uri) return; if (pending.current) await deleteManagedImage(pending.current); pending.current = uri; setImageUri(uri); };
+  const close = async () => { if (pending.current) await deleteManagedImage(pending.current); router.back(); };
+  const save = async () => { setSubmitted(true); setError(''); if (!isValidAlias(alias) || !isValidCardNumber(cardNumber)) return; setSaving(true); try { const input = { alias, cardNumber, notes, imageUri, qrStyle: style }; if (existing) await editCard(existing.id, input); else await addCard(input); pending.current = null; router.back(); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar.'); } finally { setSaving(false); } };
+  return <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.background }]} edges={['top', 'bottom']}><Appbar.Header style={{ backgroundColor: theme.colors.background }}><Appbar.Action icon="close" onPress={close} /><Appbar.Content title={existing ? 'Editar tarjeta' : 'Nueva tarjeta'} titleStyle={styles.heading} /><Appbar.Action icon="check" onPress={save} /></Appbar.Header><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <View style={styles.imageSection}>{imageUri ? <Image source={{ uri: imageUri }} style={styles.image} /> : <View style={[styles.imagePlaceholder, { backgroundColor: theme.colors.primaryContainer }]}><MaterialCommunityIcons name="credit-card-outline" size={52} color={theme.colors.primary} /></View>}<View style={styles.imageActions}><Text variant="titleMedium" style={styles.label}>Imagen de la tarjeta</Text><Text style={{ color: theme.colors.onSurfaceVariant }}>Se usará si el teléfono no tiene logo.</Text><Button mode="outlined" icon="image-plus" onPress={pickImage}>Elegir imagen</Button>{imageUri && <Button compact textColor={theme.colors.error} onPress={() => setImageUri(null)}>Quitar</Button>}</View></View>
+    <TextInput label="Alias de la tarjeta" value={alias} onChangeText={setAlias} mode="outlined" left={<TextInput.Icon icon="tag-outline" />} error={submitted && !isValidAlias(alias)} /><HelperText type="error" visible={submitted && !isValidAlias(alias)}>Escribe un alias.</HelperText>
+    <TextInput label="Número de tarjeta" value={cardNumber} onChangeText={(v) => setCardNumber(onlyDigits(v).slice(0, 16))} keyboardType="number-pad" maxLength={16} mode="outlined" left={<TextInput.Icon icon="credit-card-outline" />} error={submitted && !isValidCardNumber(cardNumber)} /><HelperText type="error" visible={submitted && !isValidCardNumber(cardNumber)}>Debe contener exactamente 16 dígitos.</HelperText>
+    <TextInput label="Notas (opcional)" value={notes} onChangeText={setNotes} mode="outlined" multiline numberOfLines={3} left={<TextInput.Icon icon="note-text-outline" />} />
+    <View style={styles.block}><Text variant="titleMedium" style={styles.label}>Estilo predeterminado</Text><SegmentedButtons value={style} onValueChange={(v) => setStyle(v as QrStyleId)} buttons={QR_PRESETS.map((p) => ({ value: p.id, label: p.name }))} density="small" /></View>
+    {!!error && <Text style={{ color: theme.colors.error, textAlign: 'center' }}>{error}</Text>}<Button mode="contained" icon="content-save-outline" loading={saving} disabled={saving} onPress={save} contentStyle={styles.save}>{existing ? 'Guardar cambios' : 'Crear tarjeta'}</Button>
+  </ScrollView></KeyboardAvoidingView></SafeAreaView>;
+}
+const styles = StyleSheet.create({ safe: { flex: 1 }, flex: { flex: 1 }, heading: { fontWeight: '800' }, content: { padding: 20, gap: 4, paddingBottom: 40 }, imageSection: { flexDirection: 'row', gap: 16, alignItems: 'center', marginBottom: 18 }, image: { width: 104, height: 104, borderRadius: 28 }, imagePlaceholder: { width: 104, height: 104, borderRadius: 28, justifyContent: 'center', alignItems: 'center' }, imageActions: { flex: 1, alignItems: 'flex-start', gap: 4 }, label: { fontWeight: '800' }, block: { gap: 10, marginVertical: 18 }, save: { height: 52 } });
